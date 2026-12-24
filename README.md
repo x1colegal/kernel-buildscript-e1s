@@ -127,3 +127,5 @@ Special thanks to:
 - [KernelSU Project](https://github.com/tiann/KernelSU)
 - [KernelSU-Next (pershoot)](https://github.com/pershoot/KernelSU-Next)
 - [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu)
+
+R
