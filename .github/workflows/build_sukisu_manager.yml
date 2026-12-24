@@ -35,6 +35,12 @@ jobs:
           old = 'abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")'
           assert s.count(old) == 1
           p.write_text(s.replace(old, 'abiFilters += listOf("arm64-v8a")'))
+          # AGP supplies built-in Kotlin; neither Android module applies the legacy plugin.
+          p = Path('manager/build.gradle.kts')
+          s = p.read_text()
+          old = '    alias(libs.plugins.kotlin) apply false\n'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, ''))
           PY
       - name: Package corresponding source
         shell: bash
