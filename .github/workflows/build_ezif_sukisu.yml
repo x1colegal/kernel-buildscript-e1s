@@ -33,6 +33,101 @@ jobs:
       - name: Pin Samsung kernel source to EZIF and enable ccache
         shell: bash
         run: |
+          cat > .ezif-selinux-fix.py <<'PYFIX'
+          from pathlib import Path
+          import re
+
+          root = Path('kernelbuild/common/KernelSU/kernel')
+          rules = root / 'selinux/rules.c'
+          sepolicy = root / 'selinux/sepolicy.c'
+          header = root / 'selinux/selinux.h'
+          runtime = root / 'runtime/ksud.c'
+          if not runtime.is_file():
+              runtime = root / 'runtime/ksud_integration.c'
+
+
+          def replace_once(path, old, new):
+              source = path.read_text()
+              if source.count(old) != 1:
+                  raise SystemExit(f'{path}: expected one occurrence of {old!r}')
+              path.write_text(source.replace(old, new, 1))
+
+
+          replace_once(rules, '#define ALL NULL', '''#define ALL NULL
+
+          #include <linux/workqueue.h>
+          #include <linux/jiffies.h>
+          static bool ksu_ezif_rules_applied;
+          static void ksu_ezif_retry_policy_work(struct work_struct *work);
+          static DECLARE_DELAYED_WORK(ksu_ezif_retry_work, ksu_ezif_retry_policy_work);
+
+          bool ksu_ezif_rules_active(void)
+          {
+              return READ_ONCE(ksu_ezif_rules_applied);
+          }
+          ''')
+          replace_once(rules, '''    old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
+              backup_sepolicy = ksu_dup_sepolicy(old_pol);''', r'''    old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
+              if (READ_ONCE(ksu_ezif_rules_applied))
+                  goto out_unlock;
+              if (unlikely(!old_pol)) {
+                  pr_warn_ratelimited("EZIF: SELinux policy not yet loaded; deferring KernelSU rules\n");
+                  schedule_delayed_work(&ksu_ezif_retry_work, msecs_to_jiffies(250));
+                  goto out_unlock;
+              }
+              backup_sepolicy = ksu_dup_sepolicy(old_pol);''')
+          replace_once(rules, '''    reset_avc_cache(pol->latest_granting);
+          #ifdef CONFIG_KSU_SUSFS''', '''    reset_avc_cache(pol->latest_granting);
+              WRITE_ONCE(ksu_ezif_rules_applied, true);
+          #ifdef CONFIG_KSU_SUSFS''')
+          replace_once(rules, '#define KSU_SEPOLICY_MAX_BATCH_SIZE', r'''static void ksu_ezif_retry_policy_work(struct work_struct *work)
+          {
+              static unsigned int attempts;
+
+              if (ksu_ezif_rules_active())
+                  return;
+
+              /* Wait for initial publication before calling the rule installer. */
+              if (rcu_access_pointer(selinux_state.policy))
+                  apply_kernelsu_rules();
+              if (ksu_ezif_rules_active()) {
+                  cache_sid();
+                  setup_ksu_cred();
+                  pr_info("EZIF: deferred KernelSU rules successfully applied\n");
+              } else if (++attempts < 240) {
+                  schedule_delayed_work(&ksu_ezif_retry_work, msecs_to_jiffies(250));
+              } else {
+                  pr_err("EZIF: SELinux rules unavailable after retries\n");
+              }
+          }
+
+          #define KSU_SEPOLICY_MAX_BATCH_SIZE''')
+          replace_once(sepolicy, '    len = old_pol->policydb.len +', '''    if (unlikely(!old_pol))
+                  return ERR_PTR(-ENOENT);
+              len = old_pol->policydb.len +''')
+          replace_once(header, 'void apply_kernelsu_rules(void);',
+                       'void apply_kernelsu_rules(void);\nbool ksu_ezif_rules_active(void);')
+
+          pattern = re.compile(r'(?m)^([ \t]*)apply_kernelsu_rules\(\);\n\1cache_sid\(\);\n\1setup_ksu_cred\(\);')
+
+
+          def gate_credentials(match):
+              indent = match.group(1)
+              return '\n'.join(indent + line for line in (
+                  'apply_kernelsu_rules();',
+                  'if (ksu_ezif_rules_active()) {',
+                  '    cache_sid();',
+                  '    setup_ksu_cred();',
+                  '}',
+              ))
+
+
+          updated, count = pattern.subn(gate_credentials, runtime.read_text())
+          if not count:
+              raise SystemExit(f'{runtime}: expected a KernelSU startup sequence')
+          runtime.write_text(updated)
+          print(f'EZIF SELinux hotfix applied to {count} startup paths')
+          PYFIX
           python3 - <<'PY'
           from pathlib import Path
           path = Path('setup_buildchain.sh')
@@ -51,7 +146,11 @@ jobs:
               raise SystemExit('Unexpected Kbuild compiler arguments')
           script = script.replace(original,
               'ARGS=("CC=ccache clang" LD=ld.lld ARCH=arm64 LLVM=1 LLVM_IAS=1)')
-          path.write_text(script.replace('${ARGS}', '"${ARGS[@]}"'))
+          script = script.replace('${ARGS}', '"${ARGS[@]}"')
+          marker = '# Compile\n'
+          if script.count(marker) != 1:
+              raise SystemExit('Expected one Kbuild entry point')
+          path.write_text(script.replace(marker, 'python3 .ezif-selinux-fix.py || exit 1\n\n' + marker))
           PY
           bash -n setup_buildchain.sh
           bash -n build_kernel.sh
