@@ -10,10 +10,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache-ezif
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      KBUILD_BUILD_TIMESTAMP: 'Mon Nov 30 00:00:00 UTC 2026'
     steps:
       - uses: actions/checkout@v6
 
-      - name: Pin Samsung kernel source to EZIF
+      - name: Install ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ezif-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            ezif-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Pin Samsung kernel source to EZIF and enable ccache
         shell: bash
         run: |
           python3 - <<'PY'
@@ -27,8 +44,18 @@ jobs:
               + '\tgit -C common checkout --detach dbb1ce47f0ea615acb2a8e70555c5347206016c6 || exit 1\n'
               + '\tgrep -qx "SAMPATCHLEVEL = EZIF" common/Makefile || exit 1')
           path.write_text(script)
+          path = Path('build_kernel.sh')
+          script = path.read_text()
+          original = 'ARGS="CC=clang LD=ld.lld ARCH=arm64 LLVM=1 LLVM_IAS=1"'
+          if script.count(original) != 1 or script.count('${ARGS}') != 4:
+              raise SystemExit('Unexpected Kbuild compiler arguments')
+          script = script.replace(original,
+              'ARGS=("CC=ccache clang" LD=ld.lld ARCH=arm64 LLVM=1 LLVM_IAS=1)')
+          path.write_text(script.replace('${ARGS}', '"${ARGS[@]}"'))
           PY
           bash -n setup_buildchain.sh
+          bash -n build_kernel.sh
+          ccache --zero-stats
 
       - name: Build SukiSU Nova
         uses: ./.github/actions/build_kernel
@@ -36,6 +63,10 @@ jobs:
           root: suki
           enable_susfs: 'false'
           enable_bbg: 'false'
+
+      - name: Show compiler cache statistics
+        if: always()
+        run: ccache --show-stats
 
       - name: Verify source and artifacts
         shell: bash
