@@ -130,11 +130,14 @@ jobs:
               return ksu_ezif_dup_loaded_policy(old_pol);
           }'''
           sepolicy.write_text(source[:function.start()] + implementation + wrapper + source[end:])
-          replace_once(header, 'void apply_kernelsu_rules(void);',
-                       'void apply_kernelsu_rules(void);\nbool ksu_ezif_rules_active(void);')
+          source = header.read_text()
+          if not re.search(r'\bbool\s+ksu_ezif_rules_active\s*\(', source):
+              source = re.sub(r'(?m)^#define\s+__KSU_H_SELINUX\s*$', r'\g<0>\n\nbool ksu_ezif_rules_active(void);', source, count=1)
+              if 'bool ksu_ezif_rules_active(void);' not in source:
+                  raise SystemExit(f'{header}: missing header guard')
+              header.write_text(source)
 
-          pattern = re.compile(r'(?m)^([ \t]*)apply_kernelsu_rules\(\);\n\1cache_sid\(\);\n\1setup_ksu_cred\(\);')
-
+          pattern = re.compile(r'(?m)^([ \t]*)apply_kernelsu_rules\s*\(\s*\)\s*;[ \t]*\n[ \t]*cache_sid\s*\(\s*\)\s*;[ \t]*\n[ \t]*setup_ksu_cred\s*\(\s*\)\s*;')
 
           def gate_credentials(match):
               indent = match.group(1)
@@ -146,11 +149,14 @@ jobs:
                   '}',
               ))
 
-
-          updated, count = pattern.subn(gate_credentials, runtime.read_text())
+          count = 0
+          for candidate in (root / 'runtime').rglob('*.c'):
+              updated, matches = pattern.subn(gate_credentials, candidate.read_text())
+              if matches:
+                  candidate.write_text(updated)
+                  count += matches
           if not count:
-              raise SystemExit(f'{runtime}: expected a KernelSU startup sequence')
-          runtime.write_text(updated)
+              raise SystemExit('No KernelSU startup sequence found')
           print(f'EZIF SELinux hotfix applied to {count} startup paths')
           PYFIX
           python3 - <<'PY'
@@ -163,6 +169,10 @@ jobs:
           script = script.replace(clone, clone + ' || exit 1\n'
               + '\tgit -C common checkout --detach dbb1ce47f0ea615acb2a8e70555c5347206016c6 || exit 1\n'
               + '\tgrep -qx "SAMPATCHLEVEL = EZIF" common/Makefile || exit 1')
+          marker = '\tgetEverything\n'
+          if script.count(marker) != 2:
+              raise SystemExit('Unexpected setup entry points')
+          script = script.replace(marker, marker + '\tpython3 "$CURRENT_DIR/.ezif-selinux-fix.py" || exit 1\n')
           path.write_text(script)
           path = Path('build_kernel.sh')
           script = path.read_text()
@@ -175,7 +185,7 @@ jobs:
           marker = '# Compile\n'
           if script.count(marker) != 1:
               raise SystemExit('Expected one Kbuild entry point')
-          path.write_text(script.replace(marker, 'python3 .ezif-selinux-fix.py || exit 1\n\n' + marker))
+          path.write_text(script)
           PY
           bash -n setup_buildchain.sh
           bash -n build_kernel.sh
