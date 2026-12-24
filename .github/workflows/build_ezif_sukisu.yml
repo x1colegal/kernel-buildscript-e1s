@@ -2,6 +2,9 @@ name: Build SukiSU Nova for EZIF
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build_ezif_sukisu.yml'
 
 permissions:
   contents: read
@@ -52,6 +55,14 @@ jobs:
                   raise SystemExit(f'{path}: expected one occurrence of {old!r}')
               path.write_text(source.replace(old, new, 1))
 
+
+          # Bind the native Manager identity to the persistent local signing certificate.
+          identity = root / 'kbuild-config/manager.mk'
+          replace_once(identity, 'KSU_EXPECTED_SIZE := 0x35c', 'KSU_EXPECTED_SIZE := 0x3e5')
+          replace_once(identity, 'KSU_EXPECTED_HASH := 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef',
+                       'KSU_EXPECTED_HASH := e08f8dff5a553581c968e500117dde95481109f64b707c8675ea7a635eb0ec15')
+          assert 'KSU_PACKAGE_NAME := com.sukisu.nova' in identity.read_text()
+          print('EZIF: persistent Manager certificate configured')
 
           replace_once(rules, '#define ALL NULL', '''#define ALL NULL
 
@@ -233,6 +244,8 @@ jobs:
           grep -qx 'SAMPATCHLEVEL = EZIF' kernelbuild/common/Makefile
           grep -qx 'CONFIG_KSU=y' out/.config
           grep -qx 'CONFIG_KSU_DEBUG=y' out/.config
+          grep -Fx 'KSU_EXPECTED_SIZE := 0x3e5' kernelbuild/common/KernelSU/kernel/kbuild-config/manager.mk
+          grep -Fx 'KSU_EXPECTED_HASH := e08f8dff5a553581c968e500117dde95481109f64b707c8675ea7a635eb0ec15' kernelbuild/common/KernelSU/kernel/kbuild-config/manager.mk
           test -s boot.img && test -s boot.img.tar && test -s AK3-Kernel.zip
           sha256sum boot.img boot.img.tar AK3-Kernel.zip > SHA256SUMS.txt
 
