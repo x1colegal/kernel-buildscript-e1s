@@ -66,20 +66,30 @@ jobs:
               return READ_ONCE(ksu_ezif_rules_applied);
           }
           ''')
-          replace_once(rules, '''    old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
-              backup_sepolicy = ksu_dup_sepolicy(old_pol);''', r'''    old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
-              if (READ_ONCE(ksu_ezif_rules_applied))
-                  goto out_unlock;
-              if (unlikely(!old_pol)) {
-                  pr_warn_ratelimited("EZIF: SELinux policy not yet loaded; deferring KernelSU rules\n");
-                  schedule_delayed_work(&ksu_ezif_retry_work, msecs_to_jiffies(250));
-                  goto out_unlock;
-              }
-              backup_sepolicy = ksu_dup_sepolicy(old_pol);''')
-          replace_once(rules, '''    reset_avc_cache(pol->latest_granting);
-          #ifdef CONFIG_KSU_SUSFS''', '''    reset_avc_cache(pol->latest_granting);
-              WRITE_ONCE(ksu_ezif_rules_applied, true);
-          #ifdef CONFIG_KSU_SUSFS''')
+          source = rules.read_text()
+          start = source.index('void apply_kernelsu_rules(void)')
+          stop = source.index('#define KSU_SEPOLICY_MAX_BATCH_SIZE', start)
+          body = source[start:stop]
+          assignment = re.compile(r'(?m)^([ \t]*)old_pol\s*=\s*rcu_dereference_protected\(\s*selinux_state\.policy\s*,\s*lockdep_is_held\(&selinux_state\.policy_mutex\)\s*\);')
+
+          def guard_policy(match):
+              indent = match.group(1)
+              return match.group() + '\n' + '\n'.join(indent + line for line in (
+                  'if (READ_ONCE(ksu_ezif_rules_applied))',
+                  '    goto out_unlock;',
+                  'if (unlikely(!old_pol)) {',
+                  r'    pr_warn_ratelimited("EZIF: SELinux policy not yet loaded; deferring KernelSU rules\n");',
+                  '    schedule_delayed_work(&ksu_ezif_retry_work, msecs_to_jiffies(250));',
+                  '    goto out_unlock;',
+                  '}',
+              ))
+
+          body, guards = assignment.subn(guard_policy, body)
+          body, applied = re.subn(r'(?m)^([ \t]*)reset_avc_cache\(pol->latest_granting\);',
+                                 r'\g<0>\n\1WRITE_ONCE(ksu_ezif_rules_applied, true);', body)
+          if guards != 1 or applied != 1:
+              raise SystemExit(f'{rules}: expected one policy assignment and publication, found {guards}/{applied}')
+          rules.write_text(source[:start] + body + source[stop:])
           replace_once(rules, '#define KSU_SEPOLICY_MAX_BATCH_SIZE', r'''static void ksu_ezif_retry_policy_work(struct work_struct *work)
           {
               static unsigned int attempts;
