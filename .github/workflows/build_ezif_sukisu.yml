@@ -201,7 +201,7 @@ jobs:
         uses: ./.github/actions/build_kernel
         with:
           root: suki
-          enable_susfs: 'false'
+          enable_susfs: 'true'
           enable_bbg: 'false'
 
       - name: Show compiler cache statistics
