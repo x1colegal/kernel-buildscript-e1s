@@ -1,0 +1,57 @@
+name: Build SukiSU Nova for EZIF
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Pin Samsung kernel source to EZIF
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('setup_buildchain.sh')
+          script = path.read_text()
+          clone = 'git clone https://github.com/dx4m/android-kernel-samsung-e1s.git -b "$1" common'
+          if script.count(clone) != 1:
+              raise SystemExit('Expected one Samsung source checkout')
+          script = script.replace(clone, clone + ' || exit 1\n'
+              + '\tgit -C common checkout --detach dbb1ce47f0ea615acb2a8e70555c5347206016c6 || exit 1\n'
+              + '\tgrep -qx "SAMPATCHLEVEL = EZIF" common/Makefile || exit 1')
+          path.write_text(script)
+          PY
+          bash -n setup_buildchain.sh
+
+      - name: Build SukiSU Nova
+        uses: ./.github/actions/build_kernel
+        with:
+          root: suki
+          enable_susfs: 'false'
+          enable_bbg: 'false'
+
+      - name: Verify source and artifacts
+        shell: bash
+        run: |
+          test "$(git -C kernelbuild/common rev-parse HEAD)" = dbb1ce47f0ea615acb2a8e70555c5347206016c6
+          grep -qx 'SAMPATCHLEVEL = EZIF' kernelbuild/common/Makefile
+          grep -qx 'CONFIG_KSU=y' out/.config
+          test -s boot.img && test -s boot.img.tar && test -s AK3-Kernel.zip
+          sha256sum boot.img boot.img.tar AK3-Kernel.zip > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SM-S921B-EZIF-SukiSU-Nova
+          if-no-files-found: error
+          path: |
+            boot.img
+            boot.img.tar
+            AK3-Kernel.zip
+            SHA256SUMS.txt
