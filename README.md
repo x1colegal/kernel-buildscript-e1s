@@ -7,7 +7,7 @@ Independent fork of [dx4m/kernel-buildscript-e1s](https://github.com/dx4m/kernel
 
 ## What this repository contains
 
-- Original kernel build scripts and generic build workflows inherited from dx4m.
+- Original kernel build scripts inherited from dx4m.
 - A dedicated EZIF kernel workflow with SukiSU Nova built in.
 - A separate ARM64 Manager and ksud workflow targeting UAPI 7.
 - Build-time patches, source references, diagnostics and licensing information.
@@ -84,7 +84,7 @@ Other inherited options include --enable-ksu, --enable-ksu-next, --disable-ksu, 
 
 ## Compatibility and safety
 
-Only the SM-S921B EZIF configuration is the target of the dedicated kernel workflow. Other firmware, models and inherited workflows are not validated by this project. Keep original boot and init_boot images and a working recovery method. Do not assume that flashing a kernel removes an existing Magisk installation in init_boot. Verify checksums and firmware compatibility before flashing. Root, modified boot images and disabled protections can affect security, Knox and device functionality.
+Only the SM-S921B EZIF configuration is the target of the dedicated kernel workflow. Other firmware, models and generic local builds are not validated by this project. Keep original boot and init_boot images and a working recovery method. Do not assume that flashing a kernel removes an existing Magisk installation in init_boot. Verify checksums and firmware compatibility before flashing. Root, modified boot images and disabled protections can affect security, Knox and device functionality.
 
 ## Licensing and corresponding source
 
