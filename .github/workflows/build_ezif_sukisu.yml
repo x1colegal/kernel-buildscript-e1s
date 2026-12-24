@@ -185,6 +185,12 @@ jobs:
           marker = '# Compile\n'
           if script.count(marker) != 1:
               raise SystemExit('Expected one Kbuild entry point')
+          script = script.replace(marker, '''# EZIF diagnostic configuration
+          "${KERNEL_DIR}/scripts/config" --file "${CONFIG_FILE}" -e KSU_DEBUG
+          make -C "${KERNEL_DIR}" O="${OUTPUT_DIR}" "${ARGS[@]}" olddefconfig || exit 1
+          grep -qx 'CONFIG_KSU_DEBUG=y' "${CONFIG_FILE}" || exit 1
+          # Compile
+          ''')
           path.write_text(script)
           PY
           bash -n setup_buildchain.sh
@@ -202,12 +208,31 @@ jobs:
         if: always()
         run: ccache --show-stats
 
+      - name: Collect kernel diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p diagnostics
+          git -C kernelbuild/common/KernelSU rev-parse HEAD > diagnostics/sukisu-revision.txt || true
+          git -C kernelbuild/common/KernelSU remote -v >> diagnostics/sukisu-revision.txt || true
+          cp out/.config diagnostics/kernel.config || true
+          cp out/Module.symvers diagnostics/Module.symvers || true
+          cp -r kernelbuild/common/KernelSU/kernel diagnostics/sukisu-kernel || true
+          find out -name '*.ko' -print > diagnostics/modules.txt
+          ccache --show-stats > diagnostics/ccache.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: EZIF-diagnostics
+          path: diagnostics/
+
       - name: Verify source and artifacts
         shell: bash
         run: |
           test "$(git -C kernelbuild/common rev-parse HEAD)" = dbb1ce47f0ea615acb2a8e70555c5347206016c6
           grep -qx 'SAMPATCHLEVEL = EZIF' kernelbuild/common/Makefile
           grep -qx 'CONFIG_KSU=y' out/.config
+          grep -qx 'CONFIG_KSU_DEBUG=y' out/.config
           test -s boot.img && test -s boot.img.tar && test -s AK3-Kernel.zip
           sha256sum boot.img boot.img.tar AK3-Kernel.zip > SHA256SUMS.txt
 
