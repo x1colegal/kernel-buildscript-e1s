@@ -186,7 +186,7 @@ jobs:
           if script.count(marker) != 1:
               raise SystemExit('Expected one Kbuild entry point')
           script = script.replace(marker, '''# EZIF diagnostic configuration
-          "${KERNEL_DIR}/scripts/config" --file "${CONFIG_FILE}" -e KSU_DEBUG
+          "${KERNEL_DIR}/scripts/config" --file "${CONFIG_FILE}" -e KSU_DEBUG -d MODULE_SIG_PROTECT
           make -C "${KERNEL_DIR}" O="${OUTPUT_DIR}" "${ARGS[@]}" olddefconfig || exit 1
           grep -qx 'CONFIG_KSU_DEBUG=y' "${CONFIG_FILE}" || exit 1
           # Compile
