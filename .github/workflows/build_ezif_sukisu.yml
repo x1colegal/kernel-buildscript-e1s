@@ -112,9 +112,24 @@ jobs:
           }
 
           #define KSU_SEPOLICY_MAX_BATCH_SIZE''')
-          replace_once(sepolicy, '    len = old_pol->policydb.len +', '''    if (unlikely(!old_pol))
+          source = sepolicy.read_text()
+          function = re.search(r'(?m)^struct selinux_policy\s*\*\s*ksu_dup_sepolicy\s*\(\s*struct selinux_policy\s*\*\s*old_pol\s*\)\s*\{', source)
+          if not function:
+              raise SystemExit(f'{sepolicy}: missing ksu_dup_sepolicy definition')
+          close = re.search(r'(?m)^\}', source[function.end():])
+          if not close:
+              raise SystemExit(f'{sepolicy}: missing end of ksu_dup_sepolicy')
+          end = function.end() + close.end()
+          implementation = 'static ' + source[function.start():end].replace('ksu_dup_sepolicy', 'ksu_ezif_dup_loaded_policy', 1)
+          wrapper = '''
+          
+          struct selinux_policy *ksu_dup_sepolicy(struct selinux_policy *old_pol)
+          {
+              if (unlikely(!old_pol))
                   return ERR_PTR(-ENOENT);
-              len = old_pol->policydb.len +''')
+              return ksu_ezif_dup_loaded_policy(old_pol);
+          }'''
+          sepolicy.write_text(source[:function.start()] + implementation + wrapper + source[end:])
           replace_once(header, 'void apply_kernelsu_rules(void);',
                        'void apply_kernelsu_rules(void);\nbool ksu_ezif_rules_active(void);')
 
