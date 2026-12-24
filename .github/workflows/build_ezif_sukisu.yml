@@ -64,6 +64,14 @@ jobs:
           assert 'KSU_PACKAGE_NAME := com.sukisu.nova' in identity.read_text()
           print('EZIF: persistent Manager certificate configured')
 
+          # Retry native identity verification after a failed scan; cache only successful crowns.
+          tracker = root / 'manager/throne_tracker.c'
+          replace_once(tracker, 'strcpy(cached_manager_apk_path, candidate_path);',
+                       '/* Cache only after signature verification. */')
+          replace_once(tracker, 'crown_manager(candidate_path, uid_data);',
+                       'crown_manager(candidate_path, uid_data);\n\t\t\tif (ksu_is_manager_appid_valid())\n\t\t\t\tstrscpy(cached_manager_apk_path, candidate_path, sizeof(cached_manager_apk_path));')
+          print('EZIF: failed Manager signature scans no longer cached')
+
           replace_once(rules, '#define ALL NULL', '''#define ALL NULL
 
           #include <linux/workqueue.h>
