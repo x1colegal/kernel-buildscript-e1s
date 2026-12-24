@@ -22,6 +22,46 @@ jobs:
         run: |
           grep -E 'KERNEL_SU_UAPI_VERSION[[:space:]]*=[[:space:]]*7;' uapi/supercall.h
           git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          path: build-recipe
+          persist-credentials: false
+      - name: Apply Manager source changes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('manager/app/build.gradle.kts')
+          s = p.read_text()
+          old = 'abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'abiFilters += listOf("arm64-v8a")'))
+          PY
+      - name: Package corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          mkdir -p "$stage/SukiSU-Nova" "$stage/SukiSU-Nova/build-recipe" source-dist
+          git ls-files --recurse-submodules -z | tar --null -T - -cf - | tar -xf - -C "$stage/SukiSU-Nova"
+          cp build-recipe/.github/workflows/build_sukisu_manager.yml "$stage/SukiSU-Nova/build-recipe/"
+          git diff --binary > "$stage/SukiSU-Nova/build-recipe/local-changes.patch"
+          git rev-parse HEAD > "$stage/SukiSU-Nova/build-recipe/upstream-revision.txt"
+          git submodule status --recursive > "$stage/SukiSU-Nova/build-recipe/submodules.txt"
+          git -C build-recipe rev-parse HEAD > "$stage/SukiSU-Nova/build-recipe/workflow-revision.txt"
+          printf '%s\n' 'SukiSU Nova — GNU GPL v3; see LICENSE and individual dependency notices.' 'Upstream: https://github.com/SukiSU-Nova/SukiSU-Nova' 'Build instructions and local modifications: build-recipe/.' > "$stage/SukiSU-Nova/SOURCE-README.txt"
+          test -s "$stage/SukiSU-Nova/LICENSE"
+          test -s "$stage/SukiSU-Nova/manager/app/build.gradle.kts"
+          test -s "$stage/SukiSU-Nova/userspace/ksud/Cargo.toml"
+          tar -czf source-dist/SukiSU-Nova-Source.tar.gz -C "$stage" SukiSU-Nova
+          tar -tzf source-dist/SukiSU-Nova-Source.tar.gz > /tmp/source-manifest.txt
+          grep -Fx 'SukiSU-Nova/LICENSE' /tmp/source-manifest.txt
+          (cd source-dist && sha256sum SukiSU-Nova-Source.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SukiSU-Nova-Source
+          path: source-dist/
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,19 +90,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ksud-arm64-uapi7
-          path: target/aarch64-linux-android/release/ksud
+          path: |
+            target/aarch64-linux-android/release/ksud
+            LICENSE
+            source-dist/
           if-no-files-found: error
       - name: Build arm64 Manager
         working-directory: manager
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('app/build.gradle.kts')
-          s = p.read_text()
-          old = 'abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, 'abiFilters += listOf("arm64-v8a")'))
-          PY
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
       - name: Verify APK and record certificate
@@ -78,5 +113,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Manager-arm64-uapi7-debug
-          path: dist/
+          path: |
+            dist/
+            LICENSE
+            source-dist/
           if-no-files-found: error
