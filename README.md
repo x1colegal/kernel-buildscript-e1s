@@ -1,129 +1,107 @@
-# Kernel Build Script for the Samsung Galaxy S24 (Exynos) - SM-921B
+# Samsung Galaxy S24 Exynos — kernel and SukiSU Nova builds
 
-[![Build with Root](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_root.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_root.yml)
-[![Build clean Kernel](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_clean.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_clean.yml)
-[![Issues](https://img.shields.io/github/issues/dx4m/kernel-buildscript-e1s?color=%230055AA)](https://github.com/dx4m/kernel-buildscript-e1s/issues)
-[![Pull Requests](https://img.shields.io/github/issues-pr/dx4m/kernel-buildscript-e1s?color=%230055AA)](https://github.com/dx4m/kernel-buildscript-e1s/pulls)
-![GitHub Downloads (specific asset, all releases)](https://img.shields.io/github/downloads/dx4m/kernel-buildscript-e1s/boot.img.tar?color=%2300AA11)
-![GitHub Downloads (specific asset, all releases)](https://img.shields.io/github/downloads/dx4m/kernel-buildscript-e1s/boot.img?color=%2300AA11)
-![GitHub Downloads (specific asset, all releases)](https://img.shields.io/github/downloads/dx4m/kernel-buildscript-e1s/AK3-Kernel.zip?color=%2300AA11)
+[![EZIF kernel](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_ezif_sukisu.yml/badge.svg)](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_ezif_sukisu.yml)
+[![Manager](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_sukisu_manager.yml/badge.svg)](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_sukisu_manager.yml)
 
+Independent fork of [dx4m/kernel-buildscript-e1s](https://github.com/dx4m/kernel-buildscript-e1s), maintained by x1colegal for the Samsung Galaxy S24 Exynos (SM-S921B, e1s). This is not an official Samsung or SukiSU Nova project.
 
+## What this repository contains
 
-This repository contains a simple build script and environment setup for compiling the **Samsung Galaxy S24 (Exynos - SM-921B)** kernel based on the AOSP toolchain and Samsung kernel sources.
+- Original kernel build scripts and generic build workflows inherited from dx4m.
+- A dedicated EZIF kernel workflow with SukiSU Nova built in.
+- A separate ARM64 Manager and ksud workflow targeting UAPI 7.
+- Build-time patches, source references, diagnostics and licensing information.
 
-## Intro
+The complete Samsung kernel and SukiSU Nova sources are fetched during builds, rather than duplicated in this repository.
 
-- Automated setup of the Android build toolchain (prebuilts, clang, kernel build tools, etc.)
-- Support for SukiSU-Nova, KernelSU and KernelSU-Next (e.g. `--enable-suki`, `--enable-ksu`, `--enable-ksu-next`) - Use `--help` for more info
-- `setup_buildchain.sh` remembers what was set up, so `build_kernel.sh` needs no extra arguments
-- `--disable-samsung-protection` is enabled by default, otherwise your device won't boot.
-- Actions support
-- Also works on the [S24+ (SM-926B)](https://xdaforums.com/t/kernel-sukisu-ksu-susfs-hymofs-dx4m-kernel-for-s24-exynos-s921b.4756264/page-2#post-90422692)
+## Dedicated workflows
 
-## Requirements
+| Workflow | Purpose | Trigger |
+| --- | --- | --- |
+| [Build SukiSU Nova for EZIF](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_ezif_sukisu.yml) | SM-S921B EZIF kernel | Manual |
+| [Build SukiSU Nova Manager (UAPI 7)](https://github.com/x1colegal/kernel-buildscript-e1s/actions/workflows/build_sukisu_manager.yml) | ARM64 userspace and debug APK | Manual or changes to its workflow |
 
-- Linux environment (tested on WSL2 + Ubuntu)
-- Install dependencies:
-  ```bash
-  sudo apt-get update
-  sudo apt-get install git make bc bison flex libssl-dev wget curl lzop git-core gnupg flex bison build-essential zip zlib1g-dev libc6-dev-i386 x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig python3 repo -y
-  ```
-  or use
-  ```bash
-  sudo ./install_dep.sh
-  ```
-- Sufficient disk space (~100GB+ recommended)
+Open Actions, select the workflow, choose Run workflow and download artifacts from the individual run page. These dedicated workflows upload Actions artifacts, not automatic GitHub Releases.
 
-## Usage
+## EZIF kernel
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/dx4m/kernel-buildscript-e1s.git
-   cd kernel-buildscript-e1s
-   chmod +x *.sh
-   ```
+- Samsung source: [dx4m/android-kernel-samsung-e1s at dbb1ce4](https://github.com/dx4m/android-kernel-samsung-e1s/tree/dbb1ce47f0ea615acb2a8e70555c5347206016c6).
+- Firmware patch level: EZIF, checked against the source Makefile.
+- SukiSU Nova: built-in integration using the upstream setup script and builtin branch; the resolved revision is recorded in diagnostics, not pinned by this workflow.
+- SUSFS enabled; BBG disabled.
+- SELinux hotfix: guards against an unavailable initial policy, defers rule installation and gates SID/credential initialization. This is a local experimental modification, not an upstream fix.
+- KSU_DEBUG enabled and MODULE_SIG_PROTECT disabled for diagnostics and module compatibility. These changes alter security properties.
+- Persistent ccache (2 GB limit), with cache statistics and a fixed build timestamp.
 
-2. Install dependencies:
-   ```bash
-   ./install_dep.sh
-   ```
-   
-   and then you need to setup your identity
-   ```bash
-   git config --global user.email "your@email.com"
-   git config --global user.name "Your Name"
-   ```
+Artifacts:
 
-3. Setup the toolchain with KernelSU and SuSFS (downloads AOSP prebuilts):
-   
-   ```bash
-   ./setup_buildchain.sh
-   ```
-   or without SuSFS:
-   ```bash
-   ./setup_buildchain.sh --disable-susfs
-   ```
-   
-  - To setup the toolchain with SukiSU-Nova instead of KernelSU use:
-	```bash
-	./setup_buildchain.sh --enable-suki --enable-susfs
-	```
+| Name | Contents |
+| --- | --- |
+| SM-S921B-EZIF-SukiSU-Nova | boot.img, boot.img.tar, AK3-Kernel.zip, SHA256SUMS.txt |
+| EZIF-diagnostics | Kernel configuration, Module.symvers, module list, SukiSU revision and patched kernel-side sources, cache statistics |
 
-  - To setup with KernelSU-Next (branch `dev-susfs` with SuSFS, `dev` without):
-	```bash
-	./setup_buildchain.sh --enable-ksu-next --enable-susfs
-	```
-	
-  - To setup with clean sources:
-	```bash
-	./setup_buildchain.sh --disable-ksu --disable-susfs
-	```
+A previous build ([run #7](https://github.com/x1colegal/kernel-buildscript-e1s/actions/runs/51502789176)) booted on the maintainer's SM-S921B and restored Wi-Fi and Manager recognition. This is not a guarantee for other builds or devices. Module startup and installation subsequently exposed a userspace UAPI mismatch.
 
-  - To switch to a different setup later, add `--cleanKernel` to get fresh kernel sources.
+## Manager and ksud
 
-4. Build the kernel (uses what `setup_buildchain.sh` set up):
-   ```bash
-   ./build_kernel.sh
-   ```
+The kernel reported UAPI 7 while the installed official userspace reported UAPI 6:
 
-  - Options can still be overridden, e.g. build without SuSFS:
-	```bash
-	./build_kernel.sh --disable-susfs
-	```
+```text
+UAPI version mismatch: kernel=7, ksud=6. Please update KernelSU!
+```
 
-  - For help use:
-	```bash
-	./build_kernel.sh --help
-	```
+The independent Manager workflow targets this mismatch without rebuilding the kernel.
 
-5. The compiled kernel output will be placed in:
-   ```
-   out/arch/arm64/boot/
-   ```
-   and a flashable boot.img & boot.img.tar will be generated in the root of the repo.
-   
-## Github Actions
+- Upstream: [SukiSU-Nova/SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova).
+- Exact source revision: [4d2be92086794b33afad813e7e032dab99a97623](https://github.com/SukiSU-Nova/SukiSU-Nova/tree/4d2be92086794b33afad813e7e032dab99a97623).
+- [Manager source](https://github.com/SukiSU-Nova/SukiSU-Nova/tree/4d2be92086794b33afad813e7e032dab99a97623/manager) and [ksud source](https://github.com/SukiSU-Nova/SukiSU-Nova/tree/4d2be92086794b33afad813e7e032dab99a97623/userspace/ksud).
+- The workflow checks UAPI 7 in the upstream header, restricts the Manager to ARM64, builds ksud with Rust and embeds it as libksud.so.
+- Java 21, Android SDK 37.2, NDK 30.0.16248370 and Gradle are used by the current recipe. SDK availability and successful compilation are not guaranteed.
+- The APK is a debug build signed with a debug certificate, not the official SukiSU signing key. Android may reject an in-place update of the official APK, and the kernel may reject the new Manager certificate. UAPI compatibility alone does not establish Manager authorization or full functionality.
 
-The workflows run on GitHub-hosted runners, so no own runner is needed. Fork this repository, then go to your repo -> Actions and spin up a kernel build.
-Use "Build with Root" and pick KernelSU (default), SukiSU-Nova or KernelSU-Next from the drop-down, or "Build with Stock Kernel" for a clean kernel.
-When finished, you find your kernel on your repo -> Releases
+| Artifact | Intended contents |
+| --- | --- |
+| ksud-arm64-uapi7 | ARM64 ksud, license and source archive |
+| Manager-arm64-uapi7-debug | Debug APK, certificate report, source revision, checksums, license and source archive |
+| SukiSU-Nova-Source | Source archive and SHA-256 checksum |
 
-## License
+The source archive is prepared before toolchain installation and contains tracked upstream files, submodule files, the local Gradle modification, build workflow, revision metadata and upstream license notices. Artifact creation and device compatibility must be checked for each run; a successful source upload does not establish a successful binary build.
 
-This project is licensed under the **GNU General Public License v3.0** (GPL-3.0).  
-See the [LICENSE](LICENSE) file for details.
+## Local kernel builds (generic upstream scripts)
 
-## Credits
-Special thanks to:
-- [Samsung](https://opensource.samsung.com/) for releasing the [kernel sources](https://opensource.samsung.com/uploadSearch?searchValue=sm-s921b)
-- [Lucius](https://github.com/Luciiuss) for his buildscript and [kernel](https://github.com/Luciiuss/sm-a566b) for the Galaxy A56.
+Use Linux with sufficient storage (approximately 100 GB or more recommended). Install dependencies with the inherited install_dep.sh script.
 
-## Resources
-- [AOSP Kernel Sources](https://android.googlesource.com/kernel/manifest/)
-- [Samsung Kernel Source(Github)](https://github.com/dx4m/android-kernel-samsung-e1s) or [Samsung Kernel Source(OSRC)](https://opensource.samsung.com/uploadSearch?searchValue=sm-s921b)
-- [Kernel Buildscript](https://github.com/dx4m/kernel_buildscript_gts10fewifi) for the Galaxy Tab S10 FE where this bases on
-- [SukiSU-Nova Project](https://github.com/SukiSU-Nova/SukiSU-Nova)
-- [KernelSU Project](https://github.com/tiann/KernelSU)
-- [KernelSU-Next (pershoot)](https://github.com/pershoot/KernelSU-Next)
-- [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu)
+```sh
+git clone https://github.com/x1colegal/kernel-buildscript-e1s.git
+cd kernel-buildscript-e1s
+chmod +x *.sh
+./install_dep.sh
+./setup_buildchain.sh --enable-suki --enable-susfs
+./build_kernel.sh
+```
+
+Other inherited options include --enable-ksu, --enable-ksu-next, --disable-ksu, --disable-susfs and --cleanKernel. Consult each script's --help. Generic local builds do not automatically apply the dedicated EZIF workflow's pinning, hotfix or cache changes.
+
+## Compatibility and safety
+
+Only the SM-S921B EZIF configuration is the target of the dedicated kernel workflow. Other firmware, models and inherited workflows are not validated by this project. Keep original boot and init_boot images and a working recovery method. Do not assume that flashing a kernel removes an existing Magisk installation in init_boot. Verify checksums and firmware compatibility before flashing. Root, modified boot images and disabled protections can affect security, Knox and device functionality.
+
+## Licensing and corresponding source
+
+- Repository build scripts and local modifications: [GNU GPL v3](LICENSE).
+- SukiSU Nova Manager and ksud: upstream [GNU GPL v3](LICENSE_MANAGER), copied verbatim from the pinned upstream revision. This file is not a new license or a claim of ownership.
+- Samsung/Linux kernel, SUSFS, dependencies and other upstream components retain their own applicable licenses and copyright notices. The repository license does not relicense third-party components.
+- Manager/ksud artifacts are intended to carry their corresponding source archive and build recipe. Preserve these together when redistributing binaries, including applicable notices and any further changes.
+- Kernel source references and local patch recipes are documented above; diagnostics contain additional build-specific material. These references and diagnostics alone are not a guarantee of complete corresponding source for every kernel binary. Anyone redistributing a kernel must ensure the exact corresponding source and required build scripts are available under the applicable licenses.
+- Actions artifacts expire. If distributing binaries elsewhere, retain and provide the corresponding source for the applicable distribution period; do not rely solely on expiring links.
+
+## Credits and upstream projects
+
+- [dx4m](https://github.com/dx4m) — original S24 build scripts and kernel source repository.
+- [Samsung Open Source Release Center](https://opensource.samsung.com/) — Samsung kernel sources.
+- [Luciiuss](https://github.com/Luciiuss) — earlier build scripts and kernel work.
+- [SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova), [KernelSU](https://github.com/tiann/KernelSU), [KernelSU-Next](https://github.com/pershoot/KernelSU-Next) and [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) — upstream root and filesystem projects.
+- [AOSP](https://android.googlesource.com/kernel/manifest/) — Android kernel build infrastructure.
+- x1colegal — fork maintenance, EZIF workflow adaptations and independent userspace build recipe.
+
+Report fork-specific build problems in this repository's [Issues](https://github.com/x1colegal/kernel-buildscript-e1s/issues), including the workflow run, firmware and relevant logs.
